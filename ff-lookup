@@ -1,0 +1,82 @@
+export default {
+  async fetch(request) {
+    const corsHeaders = {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
+    };
+
+    if (request.method === "OPTIONS") {
+      return new Response(null, { headers: corsHeaders });
+    }
+
+    if (request.method !== "POST") {
+      return new Response("Method not allowed", { status: 405, headers: corsHeaders });
+    }
+
+    try {
+      const { uid } = await request.json();
+
+      if (!uid) {
+        return new Response(JSON.stringify({ error: "UID requerido" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const res = await fetch(`https://www.freefiremania.com.br/cuenta/${uid}.html`, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Accept-Language": "es-ES,es;q=0.9,en;q=0.8",
+          "Referer": "https://www.freefiremania.com.br/",
+        },
+      });
+
+      if (!res.ok) {
+        return new Response(JSON.stringify({ error: "Jugador no encontrado" }), {
+          status: 404,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const html = await res.text();
+
+      let nickname = null;
+
+      // Intento 1: patrón "El jugador NOMBRE, cuyo ID es"
+      const matchTexto = html.match(/El jugador\s+(.+?),\s+cuyo ID es/);
+      if (matchTexto) nickname = matchTexto[1].trim();
+
+      // Intento 2: título de página
+      if (!nickname) {
+        const matchTitulo = html.match(/<title[^>]*>(?:Perfil de\s+)?(.+?)\s*[:\|–]\s*Free Fire/i);
+        if (matchTitulo) nickname = matchTitulo[1].trim();
+      }
+
+      // Intento 3: meta og:title
+      if (!nickname) {
+        const matchMeta = html.match(/property="og:title"\s+content="(?:Perfil de\s+)?(.+?)\s*[:\|–]/i);
+        if (matchMeta) nickname = matchMeta[1].trim();
+      }
+
+      if (!nickname) {
+        return new Response(JSON.stringify({ error: "No se pudo obtener el nombre" }), {
+          status: 404,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      return new Response(JSON.stringify({ nickname }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+
+    } catch (e) {
+      return new Response(JSON.stringify({ error: "Error al buscar jugador" }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+  }
+};
